@@ -1,0 +1,17 @@
+.env
+.env.*
+!.env.example
+.pytest_cache/
+__pycache__/
+*.pyc
+output/
+.md_splitter_cache/
+final_test/
+final_output/
+final_output_fast/
+user_documents/
+*_分解/
+tmp_chat_debug.md
+.claude/
+CLAUDE.md
+claude_planv2.md

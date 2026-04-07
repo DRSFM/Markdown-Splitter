@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MD Auto-Splitter</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: -apple-system, "Microsoft YaHei", sans-serif; background: #fafafa; color: #333; padding: 40px 20px; max-width: 800px; margin: 0 auto; }
+h1 { font-size: 22px; font-weight: 600; margin-bottom: 24px; }
+.section { background: #fff; border: 1px solid #e0e0e0; border-radius: 8px; padding: 20px; margin-bottom: 16px; }
+.section-title { font-size: 14px; color: #888; margin-bottom: 12px; }
+
+/* Drop zone */
+.drop-zone { border: 2px dashed #ccc; border-radius: 8px; padding: 40px 20px; text-align: center; color: #999; cursor: pointer; transition: all 0.2s; }
+.drop-zone.hover { border-color: #4a90d9; background: #f0f7ff; color: #4a90d9; }
+.drop-zone.has-file { border-color: #5cb85c; background: #f0fff0; color: #333; }
+.drop-zone p { font-size: 15px; }
+.drop-zone .filename { font-weight: 600; font-size: 16px; margin-top: 8px; }
+.drop-zone .filesize { font-size: 13px; color: #888; }
+
+/* Path input */
+.path-row { display: flex; gap: 8px; margin-top: 12px; }
+.path-row input { flex: 1; padding: 8px 12px; border: 1px solid #ddd; border-radius: 6px; font-size: 14px; }
+.path-row input:focus { outline: none; border-color: #4a90d9; }
+
+/* Buttons */
+.btn { padding: 10px 24px; border: none; border-radius: 6px; font-size: 14px; cursor: pointer; transition: all 0.15s; }
+.btn-primary { background: #4a90d9; color: #fff; }
+.btn-primary:hover { background: #357abd; }
+.btn-primary:disabled { background: #ccc; cursor: not-allowed; }
+.btn-secondary { background: #eee; color: #555; }
+.btn-secondary:hover { background: #ddd; }
+.actions { display: flex; gap: 8px; margin-top: 16px; justify-content: flex-end; }
+
+/* File browser */
+.browser { margin-top: 12px; max-height: 350px; overflow-y: auto; border: 1px solid #eee; border-radius: 6px; display: none; }
+.browser.open { display: block; }
+.browser-path { padding: 8px 12px; background: #f5f5f5; font-size: 13px; color: #666; border-bottom: 1px solid #eee; display: flex; align-items: center; gap: 6px; word-break: break-all; }
+.browser-path .up-btn { cursor: pointer; color: #4a90d9; text-decoration: underline; white-space: nowrap; }
+.browser-item { padding: 8px 12px; font-size: 14px; cursor: pointer; display: flex; justify-content: space-between; align-items: center; }
+.browser-item:hover { background: #f5f9ff; }
+.browser-item.dir { color: #4a90d9; }
+.browser-item.file { color: #333; }
+.browser-item .icon { margin-right: 6px; }
+.browser-item .size { color: #999; font-size: 12px; white-space: nowrap; margin-left: 12px; }
+
+/* Results */
+.result { display: none; }
+.result.show { display: block; }
+.result-header { margin-bottom: 12px; }
+.result-header .count { font-size: 18px; font-weight: 600; color: #5cb85c; }
+.result-header .dir { font-size: 13px; color: #888; word-break: break-all; display: block; margin-top: 4px; }
+.result-header .fallback-warn { font-size: 13px; color: #b8860b; display: block; margin-top: 4px; }
+.chapter-list { list-style: none; }
+.chapter-list li { padding: 8px 0; border-bottom: 1px solid #f0f0f0; display: flex; justify-content: space-between; font-size: 14px; }
+.chapter-list li:last-child { border-bottom: none; }
+.chapter-list .ch-title { font-weight: 500; }
+.chapter-list .ch-chars { color: #888; font-size: 13px; }
+
+/* Status */
+.status { padding: 12px; border-radius: 6px; margin-top: 12px; font-size: 14px; display: none; }
+.status.loading { display: block; background: #fff8e1; color: #b8860b; }
+.status.error { display: block; background: #ffeef0; color: #c0392b; }
+
+/* Params */
+.params { display: flex; gap: 12px; margin-top: 12px; flex-wrap: wrap; }
+.param-group { display: flex; flex-direction: column; gap: 2px; }
+.param-group label { font-size: 12px; color: #999; }
+.param-group input { width: 90px; padding: 4px 8px; border: 1px solid #ddd; border-radius: 4px; font-size: 13px; text-align: center; }
+.param-group select { width: 120px; padding: 4px 8px; border: 1px solid #ddd; border-radius: 4px; font-size: 13px; background: #fff; }
+</style>
+</head>
+<body>
+
+<h1>MD Auto-Splitter</h1>
+
+<div class="section">
+  <div class="section-title">1. Select Markdown File</div>
+  <div class="drop-zone" id="dropZone">
+    <p>Drag .md file here to split instantly</p>
+    <p style="font-size:12px; color:#bbb; margin-top:8px;">output saved to user_documents/</p>
+  </div>
+  <div style="text-align:center; color:#bbb; font-size:13px; margin: 8px 0;">or select via path / browser</div>
+  <div class="path-row">
+    <input type="text" id="filePath" placeholder="Full file path, e.g. D:\docs\story.md" />
+    <button class="btn btn-secondary" id="browseBtn">Browse</button>
+  </div>
+  <div class="browser" id="browser"></div>
+</div>
+
+<div class="section">
+  <div class="section-title">2. Parameters (optional)</div>
+  <div class="params">
+    <div class="param-group">
+      <label>Mode</label>
+      <select id="mode">
+        <option value="fast" selected>fast</option>
+        <option value="balanced">balanced</option>
+        <option value="deep">deep</option>
+      </select>
+    </div>
+    <div class="param-group">
+      <label>Min chars</label>
+      <input type="number" id="minChars" value="6000" />
+    </div>
+    <div class="param-group">
+      <label>Ideal chars</label>
+      <input type="number" id="idealChars" value="9000" />
+    </div>
+    <div class="param-group">
+      <label>Max chars</label>
+      <input type="number" id="maxChars" value="15000" />
+    </div>
+  </div>
+  <div class="actions">
+    <button class="btn btn-primary" id="splitBtn" disabled>Split</button>
+  </div>
+</div>
+
+<div id="status" class="status"></div>
+
+<div class="section result" id="result">
+  <div class="section-title">3. Result</div>
+  <div class="result-header">
+    <span class="count" id="chapterCount"></span>
+    <span class="dir" id="outputDir"></span>
+    <span class="fallback-warn" id="fallbackWarn"></span>
+  </div>
+  <ul class="chapter-list" id="chapterList"></ul>
+</div>
+
+<script>
+const dropZone = document.getElementById('dropZone');
+const filePath = document.getElementById('filePath');
+const splitBtn = document.getElementById('splitBtn');
+const status = document.getElementById('status');
+const result = document.getElementById('result');
+const browseBtn = document.getElementById('browseBtn');
+const browser = document.getElementById('browser');
+const mode = document.getElementById('mode');
+
+filePath.addEventListener('input', () => {
+  splitBtn.disabled = !filePath.value.trim();
+});
+
+// --- Drag and drop: upload file content directly ---
+dropZone.addEventListener('dragover', (e) => { e.preventDefault(); dropZone.classList.add('hover'); });
+dropZone.addEventListener('dragleave', () => { dropZone.classList.remove('hover'); });
+dropZone.addEventListener('drop', async (e) => {
+  e.preventDefault();
+  dropZone.classList.remove('hover');
+  const files = e.dataTransfer.files;
+  if (files.length === 0) return;
+  const file = files[0];
+  const name = file.name;
+  if (!name.toLowerCase().match(/\.(md|markdown|txt)$/)) {
+    setStatus('error', 'Only .md / .markdown / .txt files are supported.');
+    return;
+  }
+  dropZone.classList.add('has-file');
+  dropZone.innerHTML = `<div class="filename">${name}</div><div class="filesize">${(file.size / 1024).toFixed(1)} KB</div><p style="font-size:12px;color:#888;margin-top:4px;">Uploading & splitting...</p>`;
+
+  // Upload directly
+  setStatus('loading', `Splitting ${name}...`);
+  result.classList.remove('show');
+  const form = new FormData();
+  form.append('file', file);
+  form.append('mode', mode.value || 'fast');
+  form.append('min_chars', document.getElementById('minChars').value || '6000');
+  form.append('ideal_chars', document.getElementById('idealChars').value || '9000');
+  form.append('max_chars', document.getElementById('maxChars').value || '15000');
+  try {
+    const resp = await fetch('/api/split-upload', { method: 'POST', body: form });
+    const data = await resp.json();
+    if (!resp.ok) {
+      setStatus('error', data.detail || 'Unknown error');
+      dropZone.innerHTML = `<div class="filename">${name}</div><p style="font-size:12px;color:#c0392b;margin-top:4px;">Failed</p>`;
+      return;
+    }
+    hideStatus();
+    dropZone.innerHTML = `<div class="filename">${name}</div><div class="filesize">${(file.size / 1024).toFixed(1)} KB</div><p style="font-size:12px;color:#5cb85c;margin-top:4px;">Done!</p>`;
+    showResult(data);
+  } catch (err) {
+    setStatus('error', `Upload failed: ${err.message}`);
+  }
+});
+
+// --- Split by path (for Browse / manual input) ---
+splitBtn.addEventListener('click', async () => {
+  const path = filePath.value.trim();
+  if (!path) return;
+  setStatus('loading', 'Splitting...');
+  result.classList.remove('show');
+  splitBtn.disabled = true;
+  try {
+    const resp = await fetch('/api/split', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        file_path: path,
+        mode: mode.value || 'fast',
+        min_chars: parseInt(document.getElementById('minChars').value) || 6000,
+        ideal_chars: parseInt(document.getElementById('idealChars').value) || 9000,
+        max_chars: parseInt(document.getElementById('maxChars').value) || 15000,
+      }),
+    });
+    const data = await resp.json();
+    if (!resp.ok) {
+      setStatus('error', data.detail || 'Unknown error');
+      splitBtn.disabled = false;
+      return;
+    }
+    hideStatus();
+    showResult(data);
+  } catch (err) {
+    setStatus('error', `Request failed: ${err.message}`);
+  }
+  splitBtn.disabled = false;
+});
+
+// Browse
+let browserOpen = false;
+browseBtn.addEventListener('click', () => {
+  browserOpen = !browserOpen;
+  if (browserOpen) {
+    browser.classList.add('open');
+    loadDir('');
+  } else {
+    browser.classList.remove('open');
+  }
+});
+
+async function loadDir(dir) {
+  try {
+    const resp = await fetch(`/api/browse?dir=${encodeURIComponent(dir)}`);
+    const data = await resp.json();
+    if (!resp.ok) {
+      browser.innerHTML = `<div style="padding:12px;color:#c0392b;">${data.detail}</div>`;
+      return;
+    }
+    let html = '';
+    if (data.path) {
+      html += `<div class="browser-path">`;
+      if (data.parent !== null && data.parent !== undefined) {
+        html += `<span class="up-btn" onclick="loadDir('${esc(data.parent)}')">&larr; Up</span> `;
+      }
+      html += `<span>${data.path}</span></div>`;
+    } else {
+      html += `<div class="browser-path">Quick Access</div>`;
+    }
+    for (const d of data.dirs) {
+      const name = d.split(/[/\\]/).filter(Boolean).pop() || d;
+      html += `<div class="browser-item dir" onclick="loadDir('${esc(d)}')"><span><span class="icon">&#128193;</span>${name}</span></div>`;
+    }
+    for (const f of data.files) {
+      const sizeKB = (f.size / 1024).toFixed(1);
+      html += `<div class="browser-item file" onclick="selectFile('${esc(f.path)}')"><span><span class="icon">&#128196;</span>${f.name}</span><span class="size">${sizeKB} KB</span></div>`;
+    }
+    if (data.dirs.length === 0 && data.files.length === 0) {
+      html += '<div style="padding:12px;color:#999;">Empty / no .md files</div>';
+    }
+    browser.innerHTML = html;
+  } catch (err) {
+    browser.innerHTML = `<div style="padding:12px;color:#c0392b;">Browse failed: ${err.message}</div>`;
+  }
+}
+
+function selectFile(path) {
+  filePath.value = path;
+  splitBtn.disabled = false;
+  browser.classList.remove('open');
+  browserOpen = false;
+}
+
+function esc(p) {
+  return p.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+}
+
+function setStatus(type, msg) {
+  status.className = `status ${type}`;
+  status.textContent = msg;
+}
+function hideStatus() { status.className = 'status'; }
+
+function showResult(data) {
+  document.getElementById('chapterCount').textContent = `${data.chapter_count} chapters`;
+  document.getElementById('outputDir').textContent = `Mode: ${data.mode_used || data.mode_requested || mode.value} | Output: ${data.output_dir}`;
+  const warn = document.getElementById('fallbackWarn');
+  if (data.fallback_used) {
+    warn.textContent = 'Note: could not write next to original file (permission denied), output saved to user_documents/ instead.';
+  } else {
+    warn.textContent = '';
+  }
+  const list = document.getElementById('chapterList');
+  list.innerHTML = data.chapters.map(ch =>
+    `<li><span class="ch-title">${ch.file}</span><span class="ch-chars">${ch.char_count} chars</span></li>`
+  ).join('');
+  result.classList.add('show');
+}
+</script>
+</body>
+</html>
